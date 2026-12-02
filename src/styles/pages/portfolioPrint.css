@@ -1,32 +1,61 @@
 /* Printable portfolio (#/portfolio-print). Rendered to PDF by
-   scripts/build-resumes.js; also viewable on screen as a light "paper" page. */
+   scripts/build-resumes.js; also viewable on screen as a light "paper" page.
+
+   Structure:
+     page 1        cover: name, contact, abridged About
+     page 2        contents
+     page 3+       one project per section; in the full variant every project
+                   starts on a new page, in the condensed variant projects flow
+                   but are never split across pages when they fit on one. */
 
 @page portfolio {
     size: letter;
-    margin: 0.6in 0.65in 0.7in;
+    margin: 0.65in 0.7in 0.75in;
 }
 
 .portfolio-print {
     page: portfolio;
-    --pf-text: #1a252c;
-    --pf-muted: #55606a;
-    --pf-accent: #1f8a52;
-    --pf-rule: #d5dadf;
-    --pf-code-bg: #f4f6f8;
 
-    max-width: 7.2in;
+    /* High-contrast palette for print (all text colors pass WCAG AA on white). */
+    --pf-text: #111827;
+    --pf-muted: #374151;
+    --pf-subtle: #4b5563;
+    --pf-accent: #0f6b3e;
+    --pf-accent-soft: #e7f3ec;
+    --pf-rule: #c7ced6;
+    --pf-card-bg: #f6f8fa;
+    --pf-code-bg: #f1f3f5;
+
+    max-width: 7.1in;
     margin: 0 auto;
     padding: 0.5in 0.6in;
     background: #ffffff;
     color: var(--pf-text);
-    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    font-family: "Helvetica Neue", Helvetica, Arial, "Liberation Sans", sans-serif;
     font-size: 10.5pt;
-    line-height: 1.45;
+    line-height: 1.5;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+}
+
+.portfolio-print p,
+.portfolio-print li,
+.portfolio-print td,
+.portfolio-print strong,
+.portfolio-print em {
+    color: var(--pf-text);
+}
+
+.portfolio-print p,
+.portfolio-print li {
+    orphans: 3;
+    widows: 3;
 }
 
 .portfolio-print a {
     color: var(--pf-accent);
     text-decoration: none;
+    font-weight: 500;
 }
 
 .portfolio-print h1,
@@ -36,86 +65,181 @@
     color: var(--pf-text);
     line-height: 1.25;
     break-after: avoid;
+    page-break-after: avoid;
 }
 
-.portfolio-print h1 { font-size: 20pt; margin: 0 0 6pt; }
-.portfolio-print h2 { font-size: 14pt; margin: 16pt 0 6pt; padding-bottom: 3pt; border-bottom: 1px solid var(--pf-rule); }
-.portfolio-print h3 { font-size: 12pt; margin: 12pt 0 4pt; }
-.portfolio-print h4 { font-size: 11pt; margin: 10pt 0 3pt; }
-
-.portfolio-print p,
-.portfolio-print li {
-    color: var(--pf-text);
-    orphans: 3;
-    widows: 3;
+/* Section headings inside a project: accent bar on the left. */
+.portfolio-print h2 {
+    font-size: 14pt;
+    margin: 20pt 0 8pt;
+    padding: 2pt 0 2pt 8pt;
+    border-left: 4px solid var(--pf-accent);
+    border-bottom: none;
+}
+.portfolio-print h3 {
+    font-size: 12pt;
+    margin: 14pt 0 5pt;
+}
+.portfolio-print h4 {
+    font-size: 11pt;
+    margin: 10pt 0 4pt;
 }
 
 .portfolio-print hr {
     border: none;
     border-top: 1px solid var(--pf-rule);
-    margin: 12pt 0;
+    margin: 14pt 0;
 }
 
-/* Cover */
-.portfolio-cover h1 { font-size: 28pt; margin-bottom: 2pt; }
-.portfolio-subtitle { font-size: 13pt; color: var(--pf-muted) !important; margin: 0 0 8pt; }
-.portfolio-contact { margin: 0 0 8pt; }
-.portfolio-note { color: var(--pf-muted) !important; font-style: italic; }
+/* ---------- Cover ---------- */
+
+.portfolio-cover-band {
+    padding: 22pt 0 14pt;
+    margin-bottom: 14pt;
+    border-bottom: 3px solid var(--pf-accent);
+}
+.portfolio-cover-band h1 {
+    font-size: 32pt;
+    margin: 0 0 4pt;
+    letter-spacing: -0.5pt;
+}
+.portfolio-subtitle {
+    font-size: 14pt;
+    margin: 0;
+    color: var(--pf-accent) !important;
+    font-weight: 600;
+}
+.portfolio-contact {
+    font-size: 10.5pt;
+    margin: 0 0 10pt;
+}
+.portfolio-note {
+    color: var(--pf-muted) !important;
+    font-style: italic;
+    margin-bottom: 18pt;
+}
 
 .portfolio-credentials {
     list-style: none;
     padding: 0;
+    margin: 0;
 }
 .portfolio-credentials li {
+    padding: 7pt 0 7pt 10pt;
+    border-left: 2px solid var(--pf-rule);
     margin-bottom: 6pt;
     break-inside: avoid;
+}
+.portfolio-credentials li strong {
+    display: block;
 }
 .portfolio-credentials li span {
     display: block;
     color: var(--pf-muted);
 }
 
-.portfolio-toc { padding-left: 18pt; }
-.portfolio-toc li { margin-bottom: 3pt; }
-.portfolio-toc li span { color: var(--pf-muted); }
+/* ---------- Contents ---------- */
 
-/* Projects */
+.portfolio-toc-page {
+    break-before: page;
+}
+.portfolio-toc {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+.portfolio-toc li {
+    display: flex;
+    gap: 10pt;
+    padding: 3.5pt 0;
+    line-height: 1.3;
+    border-bottom: 1px solid #e5e7eb;
+    break-inside: avoid;
+}
+.portfolio-toc-number {
+    flex: 0 0 auto;
+    width: 18pt;
+    font-weight: 700;
+    color: var(--pf-accent);
+}
+.portfolio-toc-text a {
+    display: block;
+    font-weight: 600;
+    color: var(--pf-text);
+}
+.portfolio-toc-summary {
+    display: block;
+    font-size: 9pt;
+    color: var(--pf-muted);
+}
+
+/* ---------- Project sections ---------- */
+
 .portfolio-project {
     break-before: page;
 }
 @media screen {
-    .portfolio-project {
+    .portfolio-project,
+    .portfolio-toc-page {
         margin-top: 0.5in;
         padding-top: 0.4in;
-        border-top: 3px solid var(--pf-rule);
+        border-top: 3px dashed var(--pf-rule);
     }
 }
 
 .portfolio-project-header {
-    margin-bottom: 10pt;
-    padding-bottom: 6pt;
-    border-bottom: 2px solid var(--pf-accent);
+    margin-bottom: 14pt;
+    padding: 12pt 14pt;
+    background: var(--pf-accent-soft);
+    border-top: 4px solid var(--pf-accent);
+    break-inside: avoid;
 }
-.portfolio-project-summary { font-size: 11.5pt; color: var(--pf-muted) !important; margin: 0 0 4pt; }
-.portfolio-project-meta { margin: 0 0 2pt; font-size: 9.5pt; }
+.portfolio-project-kicker {
+    margin: 0 0 2pt;
+    font-size: 8.5pt;
+    font-weight: 700;
+    letter-spacing: 1pt;
+    text-transform: uppercase;
+    color: var(--pf-accent) !important;
+}
+.portfolio-project-header h1 {
+    font-size: 21pt;
+    margin: 0 0 4pt;
+}
+.portfolio-project-summary {
+    font-size: 11pt;
+    margin: 0 0 8pt;
+    color: var(--pf-muted) !important;
+}
+.portfolio-print table.portfolio-project-meta {
+    width: auto;
+    margin: 0;
+    font-size: 9.5pt;
+    border: none;
+}
+.portfolio-print .portfolio-project-meta th,
+.portfolio-print .portfolio-project-meta td {
+    border: none;
+    padding: 1pt 10pt 1pt 0;
+    background: none;
+    vertical-align: top;
+}
+.portfolio-print .portfolio-project-meta th {
+    color: var(--pf-text);
+    font-weight: 700;
+    white-space: nowrap;
+}
 
-.portfolio-team-badge {
-    display: inline-block;
-    vertical-align: middle;
-    font-size: 8pt;
-    font-weight: 600;
-    padding: 1pt 6pt;
-    border: 1px solid var(--pf-accent);
-    border-radius: 8pt;
-    color: var(--pf-accent);
-}
+/* ---------- Figures ---------- */
 
 .portfolio-project-body img,
 .portfolio-figure img {
     display: block;
     max-width: 100%;
-    max-height: 4.5in;
-    margin: 6pt auto;
+    max-height: 3.2in;
+    width: auto;
+    height: auto;
+    margin: 0 auto;
     object-fit: contain;
     border-radius: 0;
     box-shadow: none;
@@ -124,90 +248,167 @@
 
 .portfolio-project-body .project-hardware-image-wrapper,
 .portfolio-figure {
-    margin: 8pt 0;
+    width: auto;
+    max-width: 100%;
+    margin: 10pt 0;
+    padding: 0;
+    text-align: center;
     break-inside: avoid;
 }
 
-.portfolio-project-body .project-image-caption,
+.portfolio-print .project-image-caption,
 .portfolio-figure figcaption {
-    font-size: 9pt;
-    color: var(--pf-muted) !important;
+    margin: 5pt auto 0;
+    max-width: 90%;
+    font-size: 8.5pt;
+    line-height: 1.4;
     text-align: center;
+    color: var(--pf-subtle) !important;
+    border: none !important;
+    padding: 0 !important;
+    background: none !important;
+    font-family: inherit;
+}
+
+.portfolio-media {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10pt;
+}
+.portfolio-media .portfolio-figure {
+    margin: 0;
+}
+.portfolio-media .portfolio-figure img {
+    max-height: 2.2in;
 }
 
 .portfolio-video-placeholder {
-    padding: 10pt;
+    padding: 14pt 10pt;
     border: 1px dashed var(--pf-rule);
+    background: var(--pf-card-bg);
     text-align: center;
     color: var(--pf-muted);
+    font-size: 9pt;
 }
 
-.portfolio-subsection {
-    break-inside: avoid-page;
-    margin-bottom: 6pt;
-}
-.portfolio-addition-summary { font-style: italic; color: var(--pf-muted) !important; }
+/* ---------- Cards (tech choices, process steps, future additions) ---------- */
 
-.portfolio-print details { border: none; padding: 0; margin: 6pt 0; }
-.portfolio-print details summary { font-weight: 600; list-style: none; }
+.portfolio-card {
+    margin: 10pt 0;
+    border: 1px solid var(--pf-rule);
+    border-left: 3px solid var(--pf-accent);
+    background: var(--pf-card-bg);
+}
+.portfolio-card-title {
+    padding: 5pt 10pt;
+    font-size: 10.5pt;
+    font-weight: 700;
+    color: var(--pf-text);
+    border-bottom: 1px solid var(--pf-rule);
+    background: #eef1f4;
+    break-after: avoid;
+    page-break-after: avoid;
+}
+.portfolio-card-body {
+    padding: 2pt 10pt 4pt;
+}
+.portfolio-card-subtitle {
+    font-style: italic;
+    color: var(--pf-muted) !important;
+}
+.portfolio-card h1,
+.portfolio-card h2,
+.portfolio-card h3,
+.portfolio-card h4 {
+    font-size: 10.5pt;
+    margin: 9pt 0 3pt;
+    padding: 0;
+    border: none;
+}
+.portfolio-card img {
+    max-height: 2.6in;
+}
+
+/* ---------- Details, code, tables, quotes ---------- */
+
+.portfolio-print details { border: none; padding: 0; margin: 6pt 0; background: none; }
+.portfolio-print details summary { font-weight: 700; list-style: none; color: var(--pf-text); }
 .portfolio-print details summary::-webkit-details-marker { display: none; }
 
 .portfolio-print pre {
     background: var(--pf-code-bg) !important;
     border: 1px solid var(--pf-rule);
+    border-radius: 0;
     padding: 6pt 8pt;
     font-size: 8.5pt;
+    line-height: 1.4;
     white-space: pre-wrap;
     word-break: break-word;
     break-inside: avoid;
 }
+.portfolio-print pre code,
 .portfolio-print pre code.hljs,
-.portfolio-print pre code {
+.portfolio-print pre code [class*="hljs-"] {
     background: transparent !important;
     color: var(--pf-text) !important;
 }
+.portfolio-print pre code .hljs-comment { color: var(--pf-subtle) !important; font-style: italic; }
 .portfolio-print pre code .hljs-keyword,
 .portfolio-print pre code .hljs-built_in,
-.portfolio-print pre code .hljs-title,
-.portfolio-print pre code .hljs-string,
-.portfolio-print pre code .hljs-comment,
-.portfolio-print pre code .hljs-number,
-.portfolio-print pre code .hljs-attr,
-.portfolio-print pre code [class*="hljs-"] {
-    color: inherit !important;
-}
-.portfolio-print pre code .hljs-comment { color: var(--pf-muted) !important; }
-.portfolio-print pre code .hljs-keyword,
-.portfolio-print pre code .hljs-title { font-weight: 600; }
+.portfolio-print pre code .hljs-title { color: var(--pf-accent) !important; font-weight: 600; }
+.portfolio-print pre code .hljs-string { color: #7c2d12 !important; }
 
 .portfolio-print code {
     color: var(--pf-text);
     background: var(--pf-code-bg);
+    border: none;
     padding: 0 2pt;
-    font-size: 0.9em;
+    font-size: 0.88em;
 }
 
 .portfolio-print table {
     border-collapse: collapse;
     width: 100%;
     font-size: 9pt;
-    margin: 6pt 0;
+    margin: 8pt 0;
     break-inside: avoid;
 }
 .portfolio-print th,
 .portfolio-print td {
     border: 1px solid var(--pf-rule);
-    padding: 3pt 5pt;
+    padding: 3pt 6pt;
     text-align: left;
     color: var(--pf-text);
     background: none;
 }
+.portfolio-print thead th {
+    background: #eef1f4;
+}
 
 .portfolio-print blockquote {
-    margin: 6pt 0;
-    padding-left: 8pt;
+    margin: 8pt 0;
+    padding: 4pt 10pt;
     border-left: 3px solid var(--pf-rule);
+    background: var(--pf-card-bg);
     color: var(--pf-muted);
+}
+
+/* ---------- Condensed variant ---------- */
+
+.portfolio-condensed .portfolio-project {
+    break-before: auto;
+    break-inside: avoid-page;
+    margin-top: 24pt;
+}
+.portfolio-condensed .portfolio-toc-page + .portfolio-project {
+    break-before: page;
+    margin-top: 0;
+}
+.portfolio-condensed .portfolio-project-body h2 {
+    margin-top: 6pt;
+}
+.portfolio-condensed .portfolio-project-body img {
+    max-height: 2.4in;
 }
 
 @media print {
@@ -216,40 +417,4 @@
         margin: 0;
         padding: 0;
     }
-}
-
-/* Condensed: projects flow together, each kept on one page where possible. */
-.portfolio-condensed .portfolio-project {
-    break-before: auto;
-    break-inside: avoid-page;
-    margin-top: 22pt;
-}
-.portfolio-condensed .portfolio-project:first-of-type {
-    break-before: page;
-    margin-top: 0;
-}
-.portfolio-condensed .portfolio-project-body img {
-    max-height: 2.6in;
-}
-
-.portfolio-project-body .project-hardware-image-wrapper {
-    width: auto;
-    max-width: 100%;
-    text-align: center;
-}
-
-.portfolio-print .project-image-caption {
-    border-left: none !important;
-    padding-left: 0 !important;
-}
-
-/* Headings inside expanded tech choices / process steps / future additions
-   sit below the project's own section headings. */
-.portfolio-subsection h1,
-.portfolio-subsection h2,
-.portfolio-subsection h3 {
-    font-size: 11pt;
-    border-bottom: none;
-    padding-bottom: 0;
-    margin: 10pt 0 3pt;
 }

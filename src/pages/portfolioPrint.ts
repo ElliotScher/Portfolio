@@ -83,13 +83,22 @@ function renderCover(variant: PortfolioVariant): string {
         .map(c => `<li><strong>${escapeHtml(c.title)}</strong><span>${escapeHtml(c.detail)}</span></li>`)
         .join("");
     const tocItems = projects
-        .map(p => `<li><a href="#${sectionId(p)}">${escapeHtml(p.title)}</a><span> — ${escapeHtml(p.summary)}</span></li>`)
+        .map((p, i) => `
+            <li>
+                <span class="portfolio-toc-number">${String(i + 1).padStart(2, "0")}</span>
+                <span class="portfolio-toc-text">
+                    <a href="#${sectionId(p)}">${escapeHtml(p.title)}</a>
+                    <span class="portfolio-toc-summary">${escapeHtml(p.summary)}</span>
+                </span>
+            </li>`)
         .join("");
 
     return `
         <section class="portfolio-cover">
-            <h1>Elliot Scher</h1>
-            <p class="portfolio-subtitle">Project Portfolio${variant === "condensed" ? " (Condensed)" : ""}</p>
+            <div class="portfolio-cover-band">
+                <h1>Elliot Scher</h1>
+                <p class="portfolio-subtitle">Project Portfolio${variant === "condensed" ? " — Condensed" : ""}</p>
+            </div>
             <p class="portfolio-contact">
                 (803) 873-3478 &nbsp;|&nbsp; <a href="mailto:ecscher@wpi.edu">ecscher@wpi.edu</a><br>
                 <a href="${PORTFOLIO_URL}">elliotscher.net</a> &nbsp;|&nbsp;
@@ -103,27 +112,53 @@ function renderCover(variant: PortfolioVariant): string {
 
             <h2>About</h2>
             <ul class="portfolio-credentials">${credentialItems}</ul>
+        </section>
 
-            <h2>Projects</h2>
+        <section class="portfolio-toc-page">
+            <h2>Contents</h2>
             <ol class="portfolio-toc">${tocItems}</ol>
         </section>
     `;
 }
 
-function renderProjectHeader(project: Project): string {
+function renderProjectHeader(project: Project, index: number): string {
     const projectUrl = `${PORTFOLIO_URL}/#/projects/${project.id}`;
+    const stripScheme = (url: string) => escapeHtml(url.replace(/^https?:\/\//, ""));
     return `
         <header class="portfolio-project-header">
-            <h1>${escapeHtml(project.title)}${project.teamProject ? ` <span class="portfolio-team-badge">Team Project</span>` : ""}</h1>
+            <p class="portfolio-project-kicker">
+                Project ${index + 1} of ${projects.length}${project.teamProject ? ` &nbsp;·&nbsp; Team Project` : ""}
+            </p>
+            <h1>${escapeHtml(project.title)}</h1>
             <p class="portfolio-project-summary">${escapeHtml(project.summary)}</p>
-            <p class="portfolio-project-meta">
-                <strong>Technologies:</strong> ${project.technologies.map(escapeHtml).join(", ")}
-            </p>
-            <p class="portfolio-project-meta">
-                ${project.githubUrl ? `<strong>Source:</strong> <a href="${project.githubUrl}">${escapeHtml(project.githubUrl.replace(/^https?:\/\//, ""))}</a> &nbsp;|&nbsp; ` : ""}
-                <strong>Online:</strong> <a href="${projectUrl}">${escapeHtml(projectUrl.replace(/^https?:\/\//, ""))}</a>
-            </p>
+            <table class="portfolio-project-meta">
+                <tr><th>Technologies</th><td>${project.technologies.map(escapeHtml).join(", ")}</td></tr>
+                ${project.githubUrl ? `<tr><th>Source</th><td><a href="${project.githubUrl}">${stripScheme(project.githubUrl)}</a></td></tr>` : ""}
+                <tr><th>Online</th><td><a href="${projectUrl}">${stripScheme(projectUrl)}</a></td></tr>
+            </table>
         </header>
+    `;
+}
+
+// Wraps a block of markdown HTML in a titled card. If the markdown opens with
+// its own heading, that heading is dropped (it repeats the card title) or,
+// when no title is given, promoted to be the title.
+function renderCard(html: string, title?: string, subtitle?: string): string {
+    const holder = document.createElement("div");
+    holder.innerHTML = html;
+    const first = holder.firstElementChild;
+    if (first && /^H[1-4]$/.test(first.tagName)) {
+        title = title ?? first.textContent?.trim();
+        first.remove();
+    }
+    return `
+        <div class="portfolio-card">
+            ${title ? `<div class="portfolio-card-title">${escapeHtml(title)}</div>` : ""}
+            <div class="portfolio-card-body">
+                ${subtitle ? `<p class="portfolio-card-subtitle">${escapeHtml(subtitle)}</p>` : ""}
+                ${holder.innerHTML}
+            </div>
+        </div>
     `;
 }
 
@@ -132,9 +167,7 @@ async function renderTechChoices(project: Project): Promise<string> {
     for (const tech of project.technologies) {
         const html = await loadMarkdownHtml(resolveTechChoicePath(tech, project.id, project.markdownFile));
         if (html) {
-            // Tech-choice files usually open with their own "Why X" heading.
-            const label = /^\s*<h[1-4]/.test(html) ? "" : `<h4>${escapeHtml(tech)}</h4>`;
-            items.push(`<div class="portfolio-subsection">${label}${html}</div>`);
+            items.push(renderCard(html, `Why ${tech}`));
         }
     }
     return items.length ? `<div class="portfolio-tech-choices">${items.join("")}</div>` : "";
@@ -145,7 +178,7 @@ async function renderProcess(project: Project): Promise<string> {
     const steps: string[] = [];
     for (const [i, node] of project.processData.entries()) {
         const html = (await loadMarkdownHtml(node.markdownFile)) ?? "";
-        steps.push(`<div class="portfolio-subsection"><h4>${i + 1}. ${escapeHtml(node.label)}</h4>${html}</div>`);
+        steps.push(renderCard(html, `Step ${i + 1} · ${node.label}`));
     }
     return `<div class="portfolio-process">${steps.join("")}</div>`;
 }
@@ -155,13 +188,7 @@ async function renderFutureAdditions(project: Project): Promise<string> {
     const items: string[] = [];
     for (const addition of project.futureAdditionsData) {
         const html = (await loadMarkdownHtml(addition.markdownFile)) ?? "";
-        items.push(`
-            <div class="portfolio-subsection">
-                <h4>${escapeHtml(addition.title)}</h4>
-                <p class="portfolio-addition-summary">${escapeHtml(addition.summary)}</p>
-                ${html}
-            </div>
-        `);
+        items.push(renderCard(html, addition.title, addition.summary));
     }
     return `<div class="portfolio-future-additions">${items.join("")}</div>`;
 }
@@ -215,6 +242,31 @@ function removeInteractiveInstructions(container: HTMLElement) {
     });
 }
 
+// Embedded YouTube players and PDF viewers print as blank boxes, so swap
+// them for a link to the same content.
+function replaceEmbeds(body: HTMLElement) {
+    body.querySelectorAll("iframe, embed, object").forEach(el => {
+        const src = el.getAttribute("src") ?? el.getAttribute("data") ?? "";
+        const youtube = src.match(/youtube\.com\/embed\/([\w-]+)/);
+        let label: string;
+        let url: string;
+        if (youtube) {
+            label = `Video${el.getAttribute("title") ? `: ${el.getAttribute("title")}` : ""}`;
+            url = `https://www.youtube.com/watch?v=${youtube[1]}`;
+        } else if (/\.pdf($|[?#])/i.test(src)) {
+            label = "Report (PDF)";
+            url = /^https?:\/\//.test(src) ? src : `${PORTFOLIO_URL}/${src.replace(/^\.?\//, "")}`;
+        } else {
+            label = "Embedded content";
+            url = /^https?:\/\//.test(src) ? src : PORTFOLIO_URL;
+        }
+        const box = document.createElement("div");
+        box.className = "portfolio-video-placeholder";
+        box.innerHTML = `${escapeHtml(label)} — <a href="${url}">${escapeHtml(url.replace(/^https?:\/\//, ""))}</a>`;
+        el.replaceWith(box);
+    });
+}
+
 // Condensed variant: keep only the write-up's opening section (normally
 // "## Summary", up to the next h2/hr) plus the first figure from the rest of
 // the write-up, so each project fits in about a page.
@@ -238,11 +290,11 @@ function condenseBody(body: HTMLElement) {
     body.querySelectorAll("details").forEach(d => d.remove());
 }
 
-async function renderProjectSection(project: Project, variant: PortfolioVariant): Promise<HTMLElement> {
+async function renderProjectSection(project: Project, index: number, variant: PortfolioVariant): Promise<HTMLElement> {
     const section = document.createElement("section");
     section.className = "portfolio-project";
     section.id = sectionId(project);
-    section.innerHTML = renderProjectHeader(project);
+    section.innerHTML = renderProjectHeader(project, index);
 
     const body = document.createElement("div");
     body.className = "portfolio-project-body";
@@ -252,6 +304,7 @@ async function renderProjectSection(project: Project, variant: PortfolioVariant)
     removeInteractiveInstructions(body);
     // Videos can't play on paper.
     body.querySelectorAll("video").forEach(v => v.remove());
+    replaceEmbeds(body);
 
     if (variant === "full") {
         replaceWith(body, INTERACTIVE_SELECTORS.techStack, await renderTechChoices(project));
@@ -295,8 +348,8 @@ async function typesetMath(root: HTMLElement) {
 // resolving, so the PDF capture sees final layout. Tests skip it since the
 // DOM shim never loads images.
 export async function populatePortfolio(root: HTMLElement, variant: PortfolioVariant, waitForAssets = true): Promise<void> {
-    for (const project of projects) {
-        root.appendChild(await renderProjectSection(project, variant));
+    for (const [index, project] of projects.entries()) {
+        root.appendChild(await renderProjectSection(project, index, variant));
     }
     if (waitForAssets) {
         await typesetMath(root);
