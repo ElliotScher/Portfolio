@@ -3,6 +3,7 @@ import { renderHome } from "./pages/home";
 import { renderProjects } from "./pages/projects";
 import { renderAboutMe } from "./pages/aboutme";
 import { renderResume } from "./pages/resume";
+import { renderPortfolioPrint } from "./pages/portfolioPrint";
 import { projects } from "./data/projects/projects.ts";
 import { setActiveProject } from "./components/projectDetail";
 import { recordProjectViewTime } from "./utils/analytics";
@@ -113,6 +114,8 @@ function handleRoute() {
         if (anchor) {
             scrollToAnchor(anchor);
         }
+    } else if (path === "/portfolio-print") {
+        navigate(renderPortfolioPrint(queryParams));
     } else if (path.startsWith("/projects")) {
         const segments = path.split("/");
         const projectId = segments[2];

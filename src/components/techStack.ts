@@ -1,23 +1,12 @@
 import { markdownConverter } from "../utils/markdown";
 import { technologyIcons } from "../assets/logos/technologyIcons.ts";
 import hljs from "highlight.js";
+import { resolveTechChoicePath } from "../utils/projectContent";
 
 
 
 // Import projects files dynamically
 const markdownFiles = import.meta.glob('../data/projects/**/*.md', { query: '?raw', import: 'default' });
-
-/**
- * Utility to sanitize technology names into valid file names
- */
-function getTechFileName(tech: string): string {
-    return tech
-        .toLowerCase()
-        .replace(/\+\+/g, 'pp')
-        .replace(/#/g, 'sharp')
-        .replace(/\s+/g, '-')
-        .replace(/[^a-z0-9\-]/g, '');
-}
 
 export function createTechStack(technologies: string[], projectId?: string, markdownFile?: string): HTMLElement {
     const container = document.createElement("div");
@@ -274,24 +263,7 @@ export function createTechStack(technologies: string[], projectId?: string, mark
             centerLabel.classList.add("active");
         }
 
-        const techFileName = getTechFileName(techName);
-        let mdPath = "";
-
-        if (projectId && (projectId === "FRC1902024Codebase" || projectId === "FRC1902025Codebase" || projectId === "FRC1902026Codebase")) {
-            // Shared FRC 190 codebase technical choices
-            mdPath = `../data/projects/frc190-common/tech-choices/${techFileName}.md`;
-        } else if (markdownFile) {
-            // Resolve path relative to the project's projects file directory
-            const lastSlash = markdownFile.lastIndexOf("/");
-            const dir = lastSlash !== -1 ? markdownFile.substring(0, lastSlash) : "..";
-            mdPath = `${dir}/tech-choices/${techFileName}.md`;
-        } else if (projectId) {
-            // Fallback project-specific choice
-            mdPath = `../data/projects/tech-choices/${projectId}/${techFileName}.md`;
-        } else {
-            // Global skill details (About Me)
-            mdPath = `../data/projects/technologies/${techFileName}.md`;
-        }
+        const mdPath = resolveTechChoicePath(techName, projectId, markdownFile);
 
         detailContent.innerHTML = `
             <div class="loading-container">

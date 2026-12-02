@@ -6,6 +6,7 @@ import { createFutureAdditions } from "./futureAdditions";
 import { createMediaGallery } from "./mediaGallery";
 import { parseHash, scrollToAnchor } from "../utils/hash";
 import hljs from "highlight.js";
+import { rewriteRelativeAssetUrls } from "../utils/projectContent";
 
 
 const githubIcon = `
@@ -172,22 +173,7 @@ async function render(container: HTMLElement, project: Project) {
                     });
 
                     // Prepend dynamic base URL to relative image, iframe, embed paths and pdf links
-                    contentContainer.querySelectorAll("img, iframe, embed, a").forEach(el => {
-                        const attr = el.tagName.toLowerCase() === "a" ? "href" : "src";
-                        const url = el.getAttribute(attr);
-                        if (url && !url.startsWith("http://") && !url.startsWith("https://") && !url.startsWith("/") && !url.startsWith("#")) {
-                            const targetUrl = `${import.meta.env.BASE_URL}${url}`;
-                            if (el.tagName.toLowerCase() === "a") {
-                                if (url.toLowerCase().endsWith(".pdf")) {
-                                    el.setAttribute("href", targetUrl);
-                                }
-                            } else if (el instanceof HTMLImageElement) {
-                                el.src = targetUrl;
-                            } else {
-                                el.setAttribute(attr, targetUrl);
-                            }
-                        }
-                    });
+                    rewriteRelativeAssetUrls(contentContainer);
 
                     // Mount interactive components
                     if (contentContainer instanceof HTMLElement) {

@@ -10,6 +10,17 @@ const __dirname = path.dirname(__filename);
 
 const PORT = 8089;
 
+const PORTFOLIO_VARIANTS = [
+    { name: 'full', pdfName: 'Portfolio_Full.pdf' },
+    { name: 'condensed', pdfName: 'Portfolio_Condensed.pdf' },
+];
+
+const PORTFOLIO_FOOTER = `
+    <div style="width: 100%; font-size: 8px; color: #55606a; padding: 0 0.65in; display: flex; justify-content: space-between; font-family: Helvetica, Arial, sans-serif;">
+        <span>Elliot Scher · elliotscher.net</span>
+        <span><span class="pageNumber"></span> / <span class="totalPages"></span></span>
+    </div>`;
+
 // Recursively finds every .yml config file under a directory.
 function findConfigFiles(dir) {
     const results = [];
@@ -86,6 +97,11 @@ function createServer(port) {
         else if (ext === '.png') contentType = 'image/png';
         else if (ext === '.jpg') contentType = 'image/jpeg';
         else if (ext === '.json') contentType = 'application/json';
+        else if (ext === '.webp') contentType = 'image/webp';
+        else if (ext === '.gif') contentType = 'image/gif';
+        else if (ext === '.mp4') contentType = 'video/mp4';
+        else if (ext === '.pdf') contentType = 'application/pdf';
+        else if (ext === '.woff2') contentType = 'font/woff2';
 
         fs.readFile(filePath, (err, content) => {
             if (err) {
@@ -207,6 +223,30 @@ async function run() {
             const group = configGroup(config);
             const archivePath = group === null ? pdfName : `${group}/${pdfName}`;
             zipEntries.push({ filePath: outputPath, archivePath });
+        }
+
+        // Printable portfolio PDFs, rendered from the #/portfolio-print route
+        // in a fixed order straight from the repo's project data.
+        for (const variant of PORTFOLIO_VARIANTS) {
+            const url = `http://localhost:${PORT}/#/portfolio-print?variant=${variant.name}`;
+            console.log(`Navigating to: ${url}`);
+            await page.goto(url, { waitUntil: 'networkidle0' });
+            await page.waitForSelector('body[data-portfolio-ready="true"]', { timeout: 120000 });
+
+            const outputPath = path.join(outputDir, variant.pdfName);
+            console.log(`Generating PDF for portfolio (${variant.name})...`);
+            await page.pdf({
+                path: outputPath,
+                format: 'letter',
+                printBackground: true,
+                displayHeaderFooter: true,
+                headerTemplate: '<span></span>',
+                footerTemplate: PORTFOLIO_FOOTER,
+            });
+            console.log(`Saved PDF to ${outputPath}`);
+
+            fs.copyFileSync(outputPath, path.join(publicResumesDir, variant.pdfName));
+            zipEntries.push({ filePath: outputPath, archivePath: variant.pdfName });
         }
 
         const zipPath = path.join(releaseAssetsDir, 'resumes.zip');
