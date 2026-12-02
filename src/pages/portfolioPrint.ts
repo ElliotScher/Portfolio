@@ -78,19 +78,70 @@ function isVideo(src: string): boolean {
     return /\.(mp4|webm|ogg|mov)$/i.test(src.split(/[?#]/)[0]);
 }
 
+export interface PortfolioPart {
+    id: string;
+    title: string;
+    description: string;
+    projectIds: string[];
+}
+
+// How projects are grouped into parts in the PDF. Within a part, projects keep
+// their projects.ts order. Any project not listed here still gets printed, in
+// a trailing "Other Projects" part, so new projects never silently disappear.
+export const portfolioParts: PortfolioPart[] = [
+    {
+        id: "professional",
+        title: "Professional & Research Work",
+        description: "Software built for outside users: an internship at FIRST Headquarters, the WPI Robotics Resource Center, and a research project with the National Park Service.",
+        projectIds: ["GompeiVision", "WPICal", "ParkVision"],
+    },
+    {
+        id: "frc",
+        title: "FRC Team 190",
+        description: "Robot software and shared libraries for WPI's FIRST Robotics Competition team, where I am the lead controls mentor.",
+        projectIds: ["GompeiLib", "FRCSharedCodebase", "FRC1902024Codebase", "FRC1902025Codebase", "FRC1902026Codebase"],
+    },
+    {
+        id: "coursework",
+        title: "WPI Coursework",
+        description: "Robotics Engineering course projects, from introductory mobile robots through manipulation, navigation, perception, and AI.",
+        projectIds: ["RBE1001", "RBE3001", "RBE3002", "RBE300X", "RBE4540", "RBE4701"],
+    },
+    {
+        id: "personal",
+        title: "Personal Projects",
+        description: "Projects built on my own time.",
+        projectIds: ["NixHub"],
+    },
+];
+
+export interface ResolvedPart {
+    part: PortfolioPart;
+    projects: Project[];
+}
+
+// Groups projects into parts, dropping empty parts.
+export function resolveParts(): ResolvedPart[] {
+    const listed = new Set(portfolioParts.flatMap(p => p.projectIds));
+    const resolved = portfolioParts.map(part => ({
+        part,
+        projects: projects.filter(p => part.projectIds.includes(p.id)),
+    }));
+    const others = projects.filter(p => !listed.has(p.id));
+    if (others.length) {
+        resolved.push({
+            part: { id: "other", title: "Other Projects", description: "", projectIds: others.map(p => p.id) },
+            projects: others,
+        });
+    }
+    return resolved.filter(r => r.projects.length > 0);
+}
+
+const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
+
 function renderCover(variant: PortfolioVariant): string {
     const credentialItems = credentials
         .map(c => `<li><strong>${escapeHtml(c.title)}</strong><span>${escapeHtml(c.detail)}</span></li>`)
-        .join("");
-    const tocItems = projects
-        .map((p, i) => `
-            <li>
-                <span class="portfolio-toc-number">${String(i + 1).padStart(2, "0")}</span>
-                <span class="portfolio-toc-text">
-                    <a href="#${sectionId(p)}">${escapeHtml(p.title)}</a>
-                    <span class="portfolio-toc-summary">${escapeHtml(p.summary)}</span>
-                </span>
-            </li>`)
         .join("");
 
     return `
@@ -116,9 +167,33 @@ function renderCover(variant: PortfolioVariant): string {
 
         <section class="portfolio-toc-page">
             <h2>Contents</h2>
-            <ol class="portfolio-toc">${tocItems}</ol>
+            <ol class="portfolio-toc"></ol>
         </section>
     `;
+}
+
+function renderPartDivider(resolved: ResolvedPart, partIndex: number, firstProjectIndex: number): HTMLElement {
+    const section = document.createElement("section");
+    section.className = "portfolio-part";
+    section.id = `part-${resolved.part.id}`;
+    const items = resolved.projects
+        .map((p, i) => `
+            <li>
+                <span class="portfolio-part-number">${String(firstProjectIndex + i + 1).padStart(2, "0")}</span>
+                <span class="portfolio-part-text">
+                    <strong>${escapeHtml(p.title)}</strong>
+                    <span>${escapeHtml(p.summary)}</span>
+                </span>
+                <span class="toc-page" data-toc-target="${sectionId(p)}-anchor"></span>
+            </li>`)
+        .join("");
+    section.innerHTML = `
+        <p class="portfolio-part-kicker">Part ${ROMAN[partIndex] ?? partIndex + 1}</p>
+        <h1>${escapeHtml(resolved.part.title)}</h1>
+        ${resolved.part.description ? `<p class="portfolio-part-description">${escapeHtml(resolved.part.description)}</p>` : ""}
+        <ol class="portfolio-part-projects">${items}</ol>
+    `;
+    return section;
 }
 
 function renderProjectHeader(project: Project, index: number): string {
@@ -129,7 +204,7 @@ function renderProjectHeader(project: Project, index: number): string {
             <p class="portfolio-project-kicker">
                 Project ${index + 1} of ${projects.length}${project.teamProject ? ` &nbsp;·&nbsp; Team Project` : ""}
             </p>
-            <h1>${escapeHtml(project.title)}</h1>
+            <h1><span class="toc-anchor" id="${sectionId(project)}-anchor"></span>${escapeHtml(project.title)}</h1>
             <p class="portfolio-project-summary">${escapeHtml(project.summary)}</p>
             <table class="portfolio-project-meta">
                 <tr><th>Technologies</th><td>${project.technologies.map(escapeHtml).join(", ")}</td></tr>
@@ -290,6 +365,32 @@ function condenseBody(body: HTMLElement) {
     body.querySelectorAll("details").forEach(d => d.remove());
 }
 
+// Full variant: each major (h2) section of a project starts on a new page,
+// except the opening sections (Summary and Context share the project's first
+// page) and short sections such as a single report link, which would
+// otherwise leave a nearly empty page.
+const KEEP_TOGETHER_LEADING_SECTIONS = 2;
+const SHORT_SECTION_CHARS = 600;
+
+function markSectionBreaks(body: HTMLElement) {
+    const headings = Array.from(body.children).filter(el => el.tagName === "H2");
+    headings.forEach((h2, i) => {
+        if (i < KEEP_TOGETHER_LEADING_SECTIONS) return;
+        let text = 0;
+        let hasBlock = false;
+        for (let el = h2.nextElementSibling; el && el.tagName !== "H2"; el = el.nextElementSibling) {
+            text += (el.textContent ?? "").trim().length;
+            if (el.matches("img, pre, table, .portfolio-card, .project-hardware-image-wrapper") ||
+                el.querySelector("img, pre, table, .portfolio-card")) {
+                hasBlock = true;
+            }
+        }
+        if (hasBlock || text >= SHORT_SECTION_CHARS) {
+            h2.classList.add("portfolio-break");
+        }
+    });
+}
+
 async function renderProjectSection(project: Project, index: number, variant: PortfolioVariant): Promise<HTMLElement> {
     const section = document.createElement("section");
     section.className = "portfolio-project";
@@ -312,6 +413,7 @@ async function renderProjectSection(project: Project, index: number, variant: Po
         replaceWith(body, INTERACTIVE_SELECTORS.futureAdditions, await renderFutureAdditions(project));
         replaceWith(body, INTERACTIVE_SELECTORS.media, project.mediaData?.length ? renderMedia(project, project.mediaData) : "");
         body.querySelectorAll("details").forEach(d => d.setAttribute("open", ""));
+        markSectionBreaks(body);
     } else {
         condenseBody(body);
     }
@@ -344,26 +446,114 @@ async function typesetMath(root: HTMLElement) {
     }
 }
 
+export interface TocEntry {
+    level: 0 | 1 | 2 | 3; // part, project, section (h2), subsection (h3 / card)
+    label: string;
+    target: string;
+}
+
+// Gives an element a unique anchor (as an empty first child, so the anchor
+// lands on the same page as the heading even when the heading starts a new
+// page) and returns its id.
+function ensureAnchor(el: Element, id: string): string {
+    const existing = el.querySelector(":scope > .toc-anchor");
+    if (existing?.id) return existing.id;
+    const anchor = document.createElement("span");
+    anchor.className = "toc-anchor";
+    anchor.id = id;
+    el.prepend(anchor);
+    return id;
+}
+
+function headingText(el: Element): string {
+    return (el.textContent ?? "").replace(/\s+/g, " ").trim();
+}
+
+// Walks the rendered document and collects every heading that belongs in the
+// table of contents, in document order.
+export function collectTocEntries(root: HTMLElement, variant: PortfolioVariant): TocEntry[] {
+    const entries: TocEntry[] = [];
+    let counter = 0;
+    const nextId = () => `toc-${++counter}`;
+
+    root.querySelectorAll(".portfolio-part, .portfolio-project").forEach(section => {
+        if (section.classList.contains("portfolio-part")) {
+            const h1 = section.querySelector("h1")!;
+            entries.push({ level: 0, label: headingText(h1), target: ensureAnchor(h1, nextId()) });
+            return;
+        }
+
+        const h1 = section.querySelector(".portfolio-project-header h1")!;
+        entries.push({ level: 1, label: headingText(h1), target: ensureAnchor(h1, nextId()) });
+        if (variant !== "full") return;
+
+        const body = section.querySelector(".portfolio-project-body");
+        body?.querySelectorAll("h2, h3, .portfolio-card-title").forEach(el => {
+            // Headings inside a card belong to that card, not the TOC.
+            if (el.tagName !== "DIV" && el.closest(".portfolio-card")) return;
+            const label = headingText(el);
+            if (!label) return;
+            entries.push({ level: el.tagName === "H2" ? 2 : 3, label, target: ensureAnchor(el, nextId()) });
+        });
+    });
+    return entries;
+}
+
+function renderToc(root: HTMLElement, variant: PortfolioVariant) {
+    const list = root.querySelector(".portfolio-toc");
+    if (!list) return;
+    list.innerHTML = collectTocEntries(root, variant)
+        .map(e => `
+            <li class="toc-l${e.level}">
+                <a href="#${e.target}">
+                    <span class="toc-label">${escapeHtml(e.label)}</span>
+                    <span class="toc-leader"></span>
+                    <span class="toc-page" data-toc-target="${e.target}"></span>
+                </a>
+            </li>`)
+        .join("");
+}
+
+// Called by scripts/build-resumes.js after a first PDF pass with the page each
+// anchor landed on (read from the PDF's named destinations).
+export function applyPageNumbers(root: ParentNode, pages: Record<string, number>): void {
+    root.querySelectorAll<HTMLElement>(".toc-page[data-toc-target]").forEach(el => {
+        const page = pages[el.dataset.tocTarget ?? ""];
+        el.textContent = page ? String(page) : "";
+    });
+}
+
 // waitForAssets: wait for MathJax typesetting and image loads before
 // resolving, so the PDF capture sees final layout. Tests skip it since the
 // DOM shim never loads images.
 export async function populatePortfolio(root: HTMLElement, variant: PortfolioVariant, waitForAssets = true): Promise<void> {
-    for (const [index, project] of projects.entries()) {
-        root.appendChild(await renderProjectSection(project, index, variant));
+    let projectIndex = 0;
+    for (const [partIndex, resolved] of resolveParts().entries()) {
+        root.appendChild(renderPartDivider(resolved, partIndex, projectIndex));
+        for (const project of resolved.projects) {
+            root.appendChild(await renderProjectSection(project, projectIndex++, variant));
+        }
     }
+    renderToc(root, variant);
     if (waitForAssets) {
         await typesetMath(root);
         await waitForImages(root);
     }
 }
 
-export function renderPortfolioPrint(queryParams: Record<string, string> = {}): HTMLElement {
-    const variant = parseVariant(queryParams["variant"]);
-
+export function createPortfolioRoot(variant: PortfolioVariant): HTMLElement {
     const page = document.createElement("div");
     page.className = `portfolio-print portfolio-${variant}`;
     page.innerHTML = renderCover(variant);
+    return page;
+}
+
+export function renderPortfolioPrint(queryParams: Record<string, string> = {}): HTMLElement {
+    const variant = parseVariant(queryParams["variant"]);
+
+    const page = createPortfolioRoot(variant);
     document.body.dataset.portfolioReady = "false";
+    (window as any).__portfolioApplyPageNumbers = (pages: Record<string, number>) => applyPageNumbers(page, pages);
 
     populatePortfolio(page, variant)
         .catch(err => console.error("Failed to render portfolio:", err))

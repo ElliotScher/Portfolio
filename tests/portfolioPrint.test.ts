@@ -1,10 +1,13 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { renderPortfolioPrint, populatePortfolio, parseVariant, credentials } from "../src/pages/portfolioPrint";
+import {
+    renderPortfolioPrint, populatePortfolio, parseVariant, credentials, createPortfolioRoot,
+    resolveParts, applyPageNumbers,
+} from "../src/pages/portfolioPrint";
 import { projects } from "../src/data/projects/projects";
 import { getTechFileName, resolveTechChoicePath, rewriteRelativeAssetUrls } from "../src/utils/projectContent";
 
 async function renderVariant(variant: "full" | "condensed"): Promise<HTMLElement> {
-    const root = document.createElement("div");
+    const root = createPortfolioRoot(variant);
     await populatePortfolio(root, variant, false);
     return root;
 }
@@ -21,13 +24,38 @@ describe("Portfolio print page", () => {
         expect(parseVariant("bogus")).toBe("full");
     });
 
-    it("renders a cover with credentials and a table of contents in project order", () => {
+    it("renders a cover with credentials", () => {
         const el = renderPortfolioPrint({ variant: "condensed" });
         expect(el.classList.contains("portfolio-condensed")).toBe(true);
         expect(el.querySelectorAll(".portfolio-credentials li").length).toBe(credentials.length);
-        const tocTitles = Array.from(el.querySelectorAll(".portfolio-toc a")).map(a => a.textContent);
-        expect(tocTitles).toEqual(projects.map(p => p.title));
         expect(el.innerHTML).toContain("https://elliotscher.net");
+    });
+
+    it("assigns every project to exactly one part", () => {
+        const ids = resolveParts().flatMap(r => r.projects.map(p => p.id));
+        expect([...ids].sort()).toEqual(projects.map(p => p.id).sort());
+        expect(new Set(ids).size).toBe(ids.length);
+    });
+
+    it("builds a table of contents of parts and projects whose links all resolve", async () => {
+        const root = await renderVariant("condensed");
+        const parts = resolveParts();
+        const level0 = Array.from(root.querySelectorAll(".portfolio-toc .toc-l0 .toc-label")).map(e => e.textContent);
+        const level1 = Array.from(root.querySelectorAll(".portfolio-toc .toc-l1 .toc-label")).map(e => e.textContent);
+        expect(level0).toEqual(parts.map(r => r.part.title));
+        expect(level1).toEqual(parts.flatMap(r => r.projects.map(p => p.title)));
+        expect(root.querySelectorAll(".portfolio-toc .toc-l2, .portfolio-toc .toc-l3").length).toBe(0);
+        root.querySelectorAll<HTMLElement>(".toc-page[data-toc-target]").forEach(el => {
+            expect(root.querySelector(`#${el.dataset.tocTarget}`)).toBeTruthy();
+        });
+    });
+
+    it("fills in page numbers from a target-to-page map", async () => {
+        const root = await renderVariant("condensed");
+        const slots = Array.from(root.querySelectorAll<HTMLElement>(".toc-page[data-toc-target]"));
+        const pages = Object.fromEntries(slots.map((el, i) => [el.dataset.tocTarget!, i + 3]));
+        applyPageNumbers(root, pages);
+        slots.forEach((el, i) => expect(el.textContent).toBe(String(i + 3)));
     });
 
     it("marks the page as not ready until content is populated", () => {
@@ -38,7 +66,10 @@ describe("Portfolio print page", () => {
     it("full variant includes every project, expanded sections, and no videos", async () => {
         const root = await renderVariant("full");
         const sections = Array.from(root.querySelectorAll(".portfolio-project"));
-        expect(sections.map(s => s.id)).toEqual(projects.map(p => `portfolio-${p.id}`));
+        expect(sections.map(s => s.id)).toEqual(resolveParts().flatMap(r => r.projects.map(p => `portfolio-${p.id}`)));
+        expect(root.querySelectorAll(".portfolio-toc .toc-l2").length).toBeGreaterThan(projects.length);
+        expect(root.querySelectorAll(".portfolio-toc .toc-l3").length).toBeGreaterThan(0);
+        expect(root.querySelectorAll("h2.portfolio-break").length).toBeGreaterThan(0);
         expect(root.querySelectorAll("video").length).toBe(0);
         expect(root.querySelector(".project-tech-stack, .project-process-diagram, .project-future-additions, .project-media-gallery")).toBeNull();
 

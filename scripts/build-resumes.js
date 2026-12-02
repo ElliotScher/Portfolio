@@ -81,6 +81,46 @@ function zipFiles(entries, outputPath) {
     });
 }
 
+// Maps each named destination in a Chrome/Skia-generated PDF to its 1-based
+// page number. Chrome writes a named destination for every in-document link
+// target (our TOC anchors), and Skia stores objects uncompressed, so this
+// can read the catalog's /Dests dictionary and page tree directly.
+function readNamedDestinationPages(pdfBuffer) {
+    const text = pdfBuffer.toString('latin1');
+    const objectBody = (num) => {
+        const match = new RegExp(`(?:^|\\s)${num} 0 obj\\s*([\\s\\S]*?)endobj`).exec(text);
+        if (!match) throw new Error(`PDF object ${num} not found`);
+        return match[1];
+    };
+
+    const catalog = /\/Type \/Catalog[\s\S]*?\/Pages (\d+) 0 R[\s\S]*?\/Dests (\d+) 0 R/.exec(text)
+        || /\/Type \/Catalog[\s\S]*?\/Dests (\d+) 0 R[\s\S]*?\/Pages (\d+) 0 R/.exec(text);
+    if (!catalog) return {};
+    const [pagesRoot, destsObj] = catalog[0].indexOf('/Pages') < catalog[0].indexOf('/Dests')
+        ? [catalog[1], catalog[2]] : [catalog[2], catalog[1]];
+
+    // Flatten the page tree into page object numbers, in order.
+    const pageOrder = [];
+    const walk = (num) => {
+        const body = objectBody(num);
+        if (/\/Type \/Pages\b/.test(body)) {
+            const kids = /\/Kids \[([^\]]*)\]/.exec(body)[1];
+            for (const kid of kids.matchAll(/(\d+) 0 R/g)) walk(kid[1]);
+        } else {
+            pageOrder.push(num);
+        }
+    };
+    walk(pagesRoot);
+    const pageIndex = new Map(pageOrder.map((num, i) => [num, i + 1]));
+
+    const pages = {};
+    for (const dest of objectBody(destsObj).matchAll(/\/([^\s\/\[]+) \[(\d+) 0 R/g)) {
+        const name = dest[1].replace(/#([0-9a-fA-F]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+        if (pageIndex.has(dest[2])) pages[name] = pageIndex.get(dest[2]);
+    }
+    return pages;
+}
+
 // Simple static server for dist directory
 function createServer(port) {
     const distDir = path.join(__dirname, '..', 'dist');
@@ -233,16 +273,39 @@ async function run() {
             await page.goto(url, { waitUntil: 'networkidle0' });
             await page.waitForSelector('body[data-portfolio-ready="true"]', { timeout: 120000 });
 
-            const outputPath = path.join(outputDir, variant.pdfName);
-            console.log(`Generating PDF for portfolio (${variant.name})...`);
-            await page.pdf({
-                path: outputPath,
+            // The table of contents needs page numbers, which only exist once
+            // the PDF is laid out. Render, read where each TOC anchor landed
+            // from the PDF's named destinations, write those numbers into the
+            // page, and render again until the numbers stop changing (page
+            // numbers have a fixed-width slot, so normally one extra pass).
+            const pdfOptions = {
                 format: 'letter',
                 printBackground: true,
                 displayHeaderFooter: true,
                 headerTemplate: '<span></span>',
                 footerTemplate: PORTFOLIO_FOOTER,
-            });
+                outline: true,
+            };
+            let pdf;
+            let pageNumbers = {};
+            for (let pass = 1; pass <= 3; pass++) {
+                console.log(`Generating PDF for portfolio (${variant.name}), pass ${pass}...`);
+                pdf = Buffer.from(await page.pdf(pdfOptions));
+                const found = readNamedDestinationPages(pdf);
+                if (pass > 1 && JSON.stringify(found) === JSON.stringify(pageNumbers)) {
+                    break;
+                }
+                pageNumbers = found;
+                await page.evaluate(pages => window.__portfolioApplyPageNumbers(pages), pageNumbers);
+            }
+            const missing = await page.evaluate(() =>
+                Array.from(document.querySelectorAll('.toc-page[data-toc-target]')).filter(el => !el.textContent).length);
+            if (missing > 0) {
+                throw new Error(`Portfolio (${variant.name}): ${missing} table of contents entries have no page number`);
+            }
+
+            const outputPath = path.join(outputDir, variant.pdfName);
+            fs.writeFileSync(outputPath, pdf);
             console.log(`Saved PDF to ${outputPath}`);
 
             fs.copyFileSync(outputPath, path.join(publicResumesDir, variant.pdfName));
